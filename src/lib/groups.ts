@@ -152,8 +152,48 @@ export function hideSoleTopLevelFolder(roots: Map<string, GroupNode>): Map<strin
 			result.set(childKey, childNode);
 		}
 
+		// A root with files of its own is the Base's scope folder (e.g.
+		// "Projects" holding loose project notes beside its Area folders):
+		// unwrap it, then stop. Its children are real groupings (Areas),
+		// so a sole Area left behind keeps its heading instead of being
+		// peeled off and promoting its Sub-areas to the top level.
+		if (top.entries.length) return result;
+
 		current = result;
 	}
+}
+
+/**
+ * When enabled (the `sortGroups` view option), order groups (and nested
+ * subfolders) by their first-sorted entry instead of Bases' own group
+ * order, whatever the Sort is. `data` is Bases' flat, already-sorted list,
+ * so an entry's index there is its rank; a group ranks by its best entry
+ * anywhere in its subtree.
+ */
+export function orderGroupsBySort(
+	roots: Map<string, GroupNode>,
+	data: BasesEntry[],
+	enabled: boolean,
+): Map<string, GroupNode> {
+	if (!enabled) return roots;
+
+	const rankOf = new Map<string, number>();
+	data.forEach((entry, i) => rankOf.set(entry.file.path, i));
+
+	const rank = new Map<GroupNode, number>();
+	const visit = (node: GroupNode): number => {
+		let best = Infinity;
+		for (const e of node.entries) best = Math.min(best, rankOf.get(e.file.path) ?? Infinity);
+		for (const child of node.children.values()) best = Math.min(best, visit(child));
+		node.children = reorder(node.children);
+		rank.set(node, best);
+		return best;
+	};
+	const reorder = (m: Map<string, GroupNode>) =>
+		new Map([...m].sort(([, a], [, b]) => rank.get(a)! - rank.get(b)!));
+
+	for (const node of roots.values()) visit(node);
+	return reorder(roots);
 }
 
 export function countEntries(node: GroupNode): number {

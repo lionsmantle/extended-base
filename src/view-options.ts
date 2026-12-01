@@ -40,6 +40,22 @@ function prettyPropertiesOptions(): BasesAllOptions[] {
 }
 
 /**
+ * The `sortGroups` option, shared by table, list and feed: when on, groups
+ * follow the view's Sort (the group holding the first-sorted note comes
+ * first) instead of Bases' own group order. Spread into each view's list.
+ */
+function sortGroupsOptions(): BasesAllOptions[] {
+	return [
+		{
+			type: 'toggle',
+			key: 'sortGroups',
+			displayName: 'Sort groups by Sort order — a group moves up when it holds a note the Sort puts first',
+			default: false,
+		},
+	];
+}
+
+/**
  * Build the option descriptors Obsidian renders in the view's settings.
  * Read the values back at render time with `this.config.get(key)`.
  */
@@ -68,6 +84,7 @@ export function buildViewOptions(_config: BasesViewConfig): BasesAllOptions[] {
 			},
 		},
 		...titleIconOptions(),
+		...sortGroupsOptions(),
 		{
 			type: 'multitext',
 			key: 'pillProperties',
@@ -101,6 +118,7 @@ export function buildListViewOptions(_config: BasesViewConfig): BasesAllOptions[
 			},
 		},
 		...titleIconOptions(),
+		...sortGroupsOptions(),
 		{
 			type: 'multitext',
 			key: 'pillProperties',
@@ -134,6 +152,7 @@ export function buildFeedViewOptions(_config: BasesViewConfig): BasesAllOptions[
 			},
 		},
 		...titleIconOptions(),
+		...sortGroupsOptions(),
 		{
 			type: 'multitext',
 			key: 'pillProperties',

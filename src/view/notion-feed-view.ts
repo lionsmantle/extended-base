@@ -26,7 +26,7 @@ import { PinnedColors, applyPillColor, colorByName, resolvePillColor, resolvePil
 import { PillDetection, computePillProps, parsePinnedColors, pillLabel } from '../lib/pills';
 import { isEditableProp, propBareName } from '../lib/property-types';
 import { syncPillColorToPrettyProperties } from '../lib/pretty-properties-sync';
-import { buildFolderGroups, buildGroupTree, countEntries, GroupNode, hideSoleTopLevelFolder, isGroupedByFolder } from '../lib/groups';
+import { buildFolderGroups, buildGroupTree, countEntries, GroupNode, hideSoleTopLevelFolder, isGroupedByFolder, orderGroupsBySort } from '../lib/groups';
 import { renamePillValue } from '../lib/rename';
 import { TitleIconConfig, readTitleIconConfig, renderTitleIcon } from '../lib/title-icon';
 import { valueToStrings } from '../lib/values';
@@ -119,9 +119,13 @@ export class NotionFeedView extends BasesView {
 		const limit = (limitStr === 'all' || limitStr === '0') ? 'all' : parseInt(limitStr, 10) || 5;
 
 		const folderGrouped = isGroupedByFolder(this.app, this.data.groupedData);
-		const roots = folderGrouped
-			? hideSoleTopLevelFolder(buildFolderGroups(this.data.groupedData))
-			: buildGroupTree(this.data.groupedData);
+		const roots = orderGroupsBySort(
+			folderGrouped
+				? hideSoleTopLevelFolder(buildFolderGroups(this.data.groupedData))
+				: buildGroupTree(this.data.groupedData),
+			this.data.data,
+			this.config.get('sortGroups') === true,
+		);
 
 		const renderNode = (node: GroupNode, depth: number) => {
 			if (limit !== 'all' && renderedCount >= limit) return;

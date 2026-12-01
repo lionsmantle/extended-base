@@ -23,7 +23,7 @@ import {
 import { LOG_PREFIX, NOTION_TABLE_VIEW } from '../constants';
 import { PinnedColors, applyPillColor, colorByName, resolvePillColor, resolvePillOpacity } from '../lib/colors';
 import { PillDetection, computePillProps, parsePinnedColors, pillLabel } from '../lib/pills';
-import { buildFolderGroups, buildGroupTree, countEntries, GroupNode, hideSoleTopLevelFolder, isGroupedByFolder } from '../lib/groups';
+import { buildFolderGroups, buildGroupTree, countEntries, GroupNode, hideSoleTopLevelFolder, isGroupedByFolder, orderGroupsBySort } from '../lib/groups';
 import { getPropertyIcon, getPropertyMetaType, isEditableProp, propBareName } from '../lib/property-types';
 import { syncPillColorToPrettyProperties } from '../lib/pretty-properties-sync';
 import { renamePillValue } from '../lib/rename';
@@ -242,9 +242,13 @@ export class NotionTableView extends BasesView {
 		const limit = limitRaw === 'all' ? 'all' : parseInt(String(limitRaw), 10) || 50;
 
 		const folderGrouped = isGroupedByFolder(this.app, this.data.groupedData);
-		const roots = folderGrouped
-			? hideSoleTopLevelFolder(buildFolderGroups(this.data.groupedData))
-			: buildGroupTree(this.data.groupedData);
+		const roots = orderGroupsBySort(
+			folderGrouped
+				? hideSoleTopLevelFolder(buildFolderGroups(this.data.groupedData))
+				: buildGroupTree(this.data.groupedData),
+			this.data.data,
+			this.config.get('sortGroups') === true,
+		);
 
 		const renderNode = (node: GroupNode, depth: number) => {
 			if (limit !== 'all' && renderedCount >= limit) return;
