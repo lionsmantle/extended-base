@@ -23,6 +23,8 @@ import {
 import { LOG_PREFIX, NOTION_TABLE_VIEW } from '../constants';
 import { PinnedColors, applyPillColor, colorByName, resolvePillColor, resolvePillOpacity } from '../lib/colors';
 import { PillDetection, computePillProps, parsePinnedColors, pillLabel } from '../lib/pills';
+import { FolderTint, applyFolderTint, folderColorHex, getFolderColor, resolveFolderTint, setFolderColor, setFolderOpacity } from '../lib/folder-colors';
+import { buildColorMenu } from './color-menu';
 import { buildFolderGroups, buildGroupTree, countEntries, GroupNode, hideSoleTopLevelFolder, isGroupedByFolder, orderGroupsBySort } from '../lib/groups';
 import { getPropertyIcon, getPropertyMetaType, isEditableProp, propBareName } from '../lib/property-types';
 import { syncPillColorToPrettyProperties } from '../lib/pretty-properties-sync';
@@ -60,6 +62,10 @@ export class NotionTableView extends BasesView {
 	private collapsedGroups = new Set<string>();
 	/** The open select editor, if any (also drives outside-click detection). */
 	private selectEditor: SelectEditor | null = null;
+	/** The open folder-color picker flyout, if any. */
+	private colorMenuEl: HTMLElement | null = null;
+	/** Pending live-preview re-render while dragging in the custom color picker. */
+	private tintFrame = 0;
 
 	constructor(controller: QueryController, parentEl: HTMLElement) {
 		super(controller);
@@ -80,7 +86,51 @@ export class NotionTableView extends BasesView {
 			if (this.selectEditor.anchorEl.contains(target)) return;
 			this.closeSelectMenu();
 		}, { capture: true });
+		this.register(() => this.closeColorMenu());
+		this.registerDomEvent(this.rootEl.doc, 'pointerdown', (evt) => {
+			if (!this.colorMenuEl) return;
+			if (this.colorMenuEl.contains(evt.target as Node)) return;
+			this.closeColorMenu();
+		}, { capture: true });
 		this.patchToolbarNew();
+	}
+
+	private closeColorMenu(): void {
+		this.colorMenuEl?.remove();
+		this.colorMenuEl = null;
+	}
+
+	/** Folder-color picker for a folder group header (plugin-wide, keyed by folder path). */
+	private openFolderColorMenu(anchorEl: HTMLElement, path: string): void {
+		this.closeColorMenu();
+		this.colorMenuEl = buildColorMenu({
+			doc: this.rootEl.doc,
+			win: this.rootEl.win,
+			anchorEl,
+			currentOpacity: getFolderColor(path)?.opacity ?? 100,
+			onPick: (colorName) => {
+				this.closeColorMenu();
+				void setFolderColor(path, colorName).then(() => this.onDataUpdated());
+			},
+			onOpacityChange: (opacity) => {
+				this.closeColorMenu();
+				void setFolderOpacity(path, opacity).then(() => this.onDataUpdated());
+			},
+			custom: {
+				currentHex: folderColorHex(path),
+				// Live preview re-renders at most once per frame; only the
+				// final pick is written to disk. The menu lives on <body>,
+				// so it survives the table re-rendering underneath it.
+				onInput: (hex, final) => {
+					void setFolderColor(path, hex, final);
+					if (this.tintFrame) return;
+					this.tintFrame = this.rootEl.win.requestAnimationFrame(() => {
+						this.tintFrame = 0;
+						this.onDataUpdated();
+					});
+				},
+			},
+		});
 	}
 
 
@@ -250,7 +300,7 @@ export class NotionTableView extends BasesView {
 			this.config.get('sortGroups') === true,
 		);
 
-		const renderNode = (node: GroupNode, depth: number) => {
+		const renderNode = (node: GroupNode, depth: number, tint?: FolderTint) => {
 			if (limit !== 'all' && renderedCount >= limit) return;
 
 			let isCollapsed = false;
@@ -258,6 +308,7 @@ export class NotionTableView extends BasesView {
 				isCollapsed = this.collapsedGroups.has(node.fullKey);
 				
 				const gRow = tbody.createEl('tr', { cls: 'ntn-group-row' });
+				if (folderGrouped && tint) applyFolderTint(gRow, tint, true);
 				const gCell = gRow.createEl('td', { attr: { colspan: String(colCount) } });
 
 				// Indent by depth; the stylesheet reads this as padding-left.
@@ -295,6 +346,17 @@ export class NotionTableView extends BasesView {
 					pill.setText(node.key);
 				}
 				gCell.createSpan({ cls: 'ntn-group-count', text: String(countEntries(node)) });
+				if (folderGrouped) {
+					// Palette button: the way in to folder colors. Not a
+					// right-click item — that would replace the header's
+					// existing context menu rather than add to it.
+					const colorBtn = gCell.createSpan({ cls: 'ntn-group-color-btn', attr: { 'aria-label': 'Set folder color' } });
+					setIcon(colorBtn, 'palette');
+					colorBtn.addEventListener('click', (evt) => {
+						evt.stopPropagation();
+						this.openFolderColorMenu(colorBtn, node.fullKey);
+					});
+				}
 			}
 
 			if (isCollapsed) return;
@@ -303,6 +365,7 @@ export class NotionTableView extends BasesView {
 			for (const entry of node.entries) {
 				if (limit !== 'all' && renderedCount >= limit) break;
 				const tr = this.renderRow(tbody, entry, props);
+				if (tint) applyFolderTint(tr, tint, false);
 				if (node.key) {
 					// The first cell that is not the hidden dummy gets indented.
 					const firstVisibleCell = Array.from(tr.cells).find(
@@ -314,13 +377,19 @@ export class NotionTableView extends BasesView {
 				renderedCount++;
 			}
 
+			// Sibling index is alphabetical, not render order, so a folder's
+			// variant color stays put when sortGroups reorders siblings.
+			const siblings = [...node.children.values()].map((c) => c.key).sort();
 			for (const child of node.children.values()) {
-				renderNode(child, node.key ? depth + 1 : depth);
+				const childTint = folderGrouped
+					? resolveFolderTint(child.fullKey, tint, siblings.indexOf(child.key), siblings.length)
+					: undefined;
+				renderNode(child, node.key ? depth + 1 : depth, childTint);
 			}
 		};
 
 		for (const rootNode of roots.values()) {
-			renderNode(rootNode, 0);
+			renderNode(rootNode, 0, folderGrouped && rootNode.key ? resolveFolderTint(rootNode.fullKey, undefined, 0, 1) : undefined);
 		}
 
 		// ---- "+ New" footer and Row limit ----

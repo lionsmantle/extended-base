@@ -19,6 +19,11 @@ export interface ColorMenuOptions {
 	onPick: (colorName: string) => void;
 	/** Called once the opacity slider is released on a new value. */
 	onOpacityChange: (opacity: number) => void;
+	/**
+	 * Adds a "Custom…" row with the system color picker when set (folder
+	 * colors only). `final` is false while dragging, true once picked.
+	 */
+	custom?: { currentHex: string; onInput: (hex: string, final: boolean) => void };
 }
 
 /** Build, position, and return the flyout element; the caller owns its lifetime (append tracking, outside-click close). */
@@ -37,6 +42,19 @@ export function buildColorMenu(opts: ColorMenuOptions): HTMLElement {
 			evt.stopPropagation();
 			opts.onPick(c.name);
 		});
+	}
+
+	if (opts.custom) {
+		const { currentHex, onInput } = opts.custom;
+		// A <label> wrapping the input opens the native picker on a click
+		// anywhere in the row, no extra JS needed.
+		const item = menu.createEl('label', { cls: 'ntn-color-option ntn-color-custom' });
+		const input = item.createEl('input', { type: 'color', cls: 'ntn-color-custom-input' });
+		input.value = currentHex;
+		item.createSpan({ cls: 'ntn-color-name', text: 'Custom…' });
+		item.addEventListener('click', (evt) => evt.stopPropagation());
+		input.addEventListener('input', () => onInput(input.value, false));
+		input.addEventListener('change', () => onInput(input.value, true));
 	}
 
 	// Live-updates its own label while dragging; only commits (and

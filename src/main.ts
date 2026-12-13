@@ -6,6 +6,7 @@
 import { Notice, Plugin } from 'obsidian';
 import { NOTION_TABLE_VIEW, NOTION_LIST_VIEW, NOTION_BOARD_VIEW, NOTION_FEED_VIEW } from './constants';
 import { setColorScheme } from './lib/colors';
+import { initFolderColors } from './lib/folder-colors';
 import { DEFAULT_SETTINGS, ExtendedBaseSettings } from './settings';
 import { ExtendedBaseSettingTab } from './settings-tab';
 import { buildViewOptions, buildListViewOptions, buildBoardViewOptions, buildFeedViewOptions } from './view-options';
@@ -20,6 +21,7 @@ export default class NotionBasesPlugin extends Plugin {
 	async onload() {
 		await this.loadSettings();
 		setColorScheme(this.settings.colorScheme);
+		initFolderColors(this.settings.folderColors, () => this.saveData(this.settings));
 		this.addSettingTab(new ExtendedBaseSettingTab(this.app, this));
 
 		if (typeof this.registerBasesView !== 'function') {
@@ -67,7 +69,7 @@ export default class NotionBasesPlugin extends Plugin {
 	}
 
 	async loadSettings(): Promise<void> {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		this.settings = Object.assign({}, DEFAULT_SETTINGS, { folderColors: {} }, await this.loadData());
 	}
 
 	/**
