@@ -6,9 +6,12 @@ export interface ExtendedBaseSettings {
 	colorScheme: string;
 	/** Folder path → color, set from a folder group header's context menu. */
 	folderColors: FolderColorStore;
+	/** Vault path of a note to keep folder colors in instead; empty = `folderColors` above. */
+	folderColorsFile: string;
 }
 
 export const DEFAULT_SETTINGS: ExtendedBaseSettings = {
 	colorScheme: 'notion',
 	folderColors: {},
+	folderColorsFile: '',
 };

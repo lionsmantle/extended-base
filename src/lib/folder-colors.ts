@@ -20,12 +20,31 @@ export interface FolderColorEntry {
 export type FolderColorStore = Record<string, FolderColorEntry>;
 
 let store: FolderColorStore = {};
-let persist: () => Promise<void> = async () => {};
+let persist: (s: FolderColorStore) => Promise<void> = async () => {};
 
-/** Wire the store to the plugin's settings object and its save function. */
-export function initFolderColors(s: FolderColorStore, save: () => Promise<void>): void {
+/** Wire the store to its backing data and the function that saves it. */
+export function initFolderColors(s: FolderColorStore, save: (s: FolderColorStore) => Promise<void>): void {
 	store = s;
 	persist = save;
+}
+
+export function currentFolderColors(): FolderColorStore {
+	return store;
+}
+
+/**
+ * Well-formed entries from untrusted data (a synced or hand-edited note's
+ * frontmatter); undefined when `raw` isn't a color map at all.
+ */
+export function parseFolderColors(raw: unknown): FolderColorStore | undefined {
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+	const out: FolderColorStore = {};
+	for (const [path, v] of Object.entries(raw as Record<string, Partial<FolderColorEntry> | null>)) {
+		if (typeof v?.color !== 'string') continue;
+		const opacity = Number(v.opacity);
+		out[path] = { color: v.color, opacity: opacity >= 10 && opacity <= 100 ? opacity : 100 };
+	}
+	return out;
 }
 
 export function getFolderColor(path: string): FolderColorEntry | undefined {
@@ -40,7 +59,7 @@ export function getFolderColor(path: string): FolderColorEntry | undefined {
 export async function setFolderColor(path: string, color: string, save = true): Promise<void> {
 	if (color === 'default') delete store[path];
 	else store[path] = { color, opacity: store[path]?.opacity ?? 100 };
-	if (save) await persist();
+	if (save) await persist(store);
 }
 
 /** A stored color (palette name or "#rrggbb") as a palette-shaped color. */
@@ -59,7 +78,7 @@ export async function setFolderOpacity(path: string, opacity: number): Promise<v
 	const entry = store[path];
 	if (!entry) return;
 	entry.opacity = opacity;
-	await persist();
+	await persist(store);
 }
 
 /** A resolved folder tint: base color plus the variant shift applied to it. */
