@@ -330,6 +330,14 @@
 	text-decoration-color: rgba(255, 255, 255, 0.14);
 }
 
+/* "Wrap all content" covers the title too: wrap at the column width
+   instead of truncating. Words still never break mid-word. */
+.ntn-wrap .ntn-title-text {
+	white-space: normal;
+	overflow: visible;
+	text-overflow: clip;
+}
+
 /* Hover-reveal OPEN button — absolutely anchored so it can never
    squeeze the column or float loose in reading mode. */
 .ntn-open-btn {
